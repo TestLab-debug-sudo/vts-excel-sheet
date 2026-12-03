@@ -9,7 +9,7 @@
  * - Daily_Chart (Daily counts + embedded Google Sheets Column Chart)
  */
 
-const TARGET_SHEET_ID = '1ppfxepvY2hGpoZ6Gp3WD25PfUQXJ9t8eDRKKwfl_Bqs';
+const TARGET_SHEET_ID = '1ymVZATHy6wFUrIsQBnFGODRQ0rYTzRGgF_ZoU7jUJNk';
 
 function getTargetSpreadsheet() {
   return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(TARGET_SHEET_ID);
