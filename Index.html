@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>VTS Manpower Planner &amp; Leave Calendar</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <style>
+    :root {
+      /* Content-Matched Maritime VTS Operations Palette (60-30-10) */
+      --bg-canvas: #f4f7fb;
+      --surface: #ffffff;
+      --surface-elevated: #f8fafc;
+      --navy-deep: #0b1f3a;
+      --navy-mid: #163a63;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --accent-teal: #0d9488;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --warning: #b45309;
+      --warning-bg: #fef3c7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --blue-bg: #dbeafe;
+      --blue-fg: #1e40af;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --shadow-sm: 0 1px 3px rgba(11, 31, 58, 0.06), 0 1px 2px rgba(11, 31, 58, 0.04);
+      --shadow-md: 0 10px 25px -5px rgba(11, 31, 58, 0.08), 0 4px 10px -4px rgba(11, 31, 58, 0.04);
+      --radius-md: 12px;
+      --radius-lg: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    h1, h2, h3, .month-title, .kpi-value { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
+    body { background-color: var(--bg-canvas); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; line-height: 1.5; }
+
+    /* 60fps GPU-only Motion */
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes modalPopIn {
+      from { opacity: 0; transform: scale(0.96) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.18); opacity: 0.8; }
+    }
+    .logo-area h1 span.icon-3d { display: inline-block; transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+    .logo-area:hover h1 span.icon-3d { transform: rotate(-8deg) scale(1.1); }
+    .tab-content { animation: fadeSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    /* Glassmorphic Maritime Header */
+    header {
+      background: linear-gradient(135deg, var(--navy-deep) 0%, var(--navy-mid) 55%, #1e40af 100%);
+      color: #ffffff;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      box-shadow: 0 6px 20px rgba(11, 31, 58, 0.16);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo-area h1 { font-size: clamp(1.15rem, 2vw, 1.4rem); font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
+    .logo-area p { font-size: 0.8rem; color: rgba(255,255,255,0.84); margin-top: 3px; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      padding: 9px 15px;
+      border-radius: 9px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, box-shadow 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #ffffff; box-shadow: 0 2px 6px rgba(29, 78, 216, 0.28); }
+    .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
+    .btn-success { background: #16a34a; color: #ffffff; }
+    .btn-success:hover { background: #15803d; transform: translateY(-1px); }
+    .btn-danger { background: #dc2626; color: #ffffff; }
+    .btn-danger:hover { background: #b91c1c; transform: translateY(-1px); }
+    .btn-outline { background: var(--surface); border-color: #cbd5e1; color: #334155; }
+    .btn-outline:hover { background: var(--surface-elevated); border-color: #94a3b8; }
+    .btn-white { background: rgba(255,255,255,0.96); color: var(--navy-deep); box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
+    .btn-white:hover { background: #ffffff; transform: translateY(-1px); }
+
+    /* Layout Container */
+    .container { max-width: 1400px; margin: 0 auto; padding: 20px 24px; width: 100%; flex: 1; }
+
+    /* Pill Nav Tabs (No overflow scrollbar on desktop) */
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      background: var(--surface);
+      padding: 6px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      padding: 9px 16px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-radius: 8px;
+      white-space: nowrap;
+      transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--navy-deep); background: var(--surface-elevated); }
+    .tab-btn.active { color: #ffffff; background: var(--navy-deep); box-shadow: 0 2px 8px rgba(11, 31, 58, 0.2); }
+
+    /* Bento KPI Summary Cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-md);
+    }
+    .kpi-card.green { border-top-color: #16a34a; }
+    .kpi-card.yellow { border-top-color: #f59e0b; }
+    .kpi-card.red { border-top-color: #dc2626; }
+    .kpi-title { font-size: 0.74rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 1.75rem; font-weight: 800; color: var(--text-main); margin-top: 6px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; }
+
+    /* Calendar Bento Card */
+    .calendar-wrapper {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .calendar-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .month-title { font-size: 1.25rem; font-weight: 800; color: var(--navy-deep); letter-spacing: -0.01em; }
+    .legend { display: flex; gap: 14px; font-size: 0.8rem; align-items: center; flex-wrap: wrap; color: var(--text-muted); font-weight: 500; }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .badge-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .bg-green { background: #16a34a; }
+    .bg-yellow { background: #eab308; }
+    .bg-red { background: #dc2626; }
+    .bg-blue { background: #2563eb; }
+
+    .cal-scroll { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+      min-width: 680px;
+    }
+    .cal-day-header {
+      font-weight: 700;
+      text-align: center;
+      padding: 8px 4px;
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-bottom: 2px solid var(--border);
+    }
+    .cal-cell {
+      min-height: 96px;
+      border-radius: 10px;
+      padding: 8px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      min-width: 0;
+    }
+    .cal-cell:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+      border-color: #93c5fd;
+      z-index: 2;
+    }
+    .cal-cell.other-month { background: var(--surface-elevated); opacity: 0.45; cursor: default; }
+    .cal-cell.other-month:hover { transform: none; box-shadow: none; border-color: var(--border); }
+    .cal-date-num { font-weight: 700; font-size: 0.88rem; color: var(--navy-deep); }
+    .cal-status-pill {
+      font-size: 0.67rem;
+      font-weight: 600;
+      padding: 3px 6px;
+      border-radius: 6px;
+      margin-top: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .status-full { background: var(--success-bg); color: var(--success); border-left: 3px solid #16a34a; }
+    .status-potential { background: var(--warning-bg); color: #92400e; border-left: 3px solid #f59e0b; }
+    .status-shortage { background: var(--danger-bg); color: var(--danger); border-left: 3px solid #dc2626; }
+    .cal-leave-names { font-size: 0.7rem; margin-top: auto; color: var(--text-muted); display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+
+    /* Charts Grid */
+    .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 20px; }
+
+    /* Centered Accessible Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 31, 58, 0.58);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow-y: auto;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-content {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      max-width: 620px;
+      width: 100%;
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
+      padding: 24px;
+      margin: auto;
+      border: 1px solid var(--border);
+      box-shadow: 0 24px 48px -12px rgba(11, 31, 58, 0.32);
+      animation: modalPopIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+    .close-btn { background: var(--surface-elevated); border: 1px solid var(--border); width: 32px; height: 32px; border-radius: 8px; font-size: 1.2rem; line-height: 1; cursor: pointer; color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; transition: background-color 0.15s; }
+    .close-btn:hover { background: var(--border); color: var(--text-main); }
+
+    /* Tables */
+    .table-container {
+      background: var(--surface);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.81rem; }
+    th { background: var(--surface-elevated); padding: 10px 10px; font-weight: 700; font-size: 0.73rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted); border-bottom: 2px solid var(--border); white-space: nowrap; }
+    td { padding: 9px 10px; border-bottom: 1px solid #f1f5f9; color: #334155; white-space: nowrap; }
+    tr:hover td { background: #f8fafc; }
+
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.73rem; font-weight: 600; }
+    .badge-applied { background: var(--warning-bg); color: #92400e; }
+    .badge-approved { background: var(--danger-bg); color: var(--danger); }
+    .badge-duty { background: var(--blue-bg); color: var(--blue-fg); }
+    .badge-present { background: var(--success-bg); color: var(--success); }
+    .badge-rejected { background: #f1f5f9; color: #64748b; text-decoration: line-through; }
+    .badge-cancelled { background: #f1f5f9; color: #94a3b8; }
+
+    /* Form Styles */
+    .form-group { margin-bottom: 14px; }
+    .form-label { display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 5px; }
+    .form-control { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; transition: border-color 0.15s, box-shadow 0.15s; background: var(--surface); }
+    .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14); }
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+
+    .filter-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      align-items: center;
+    }
+
+    @media (max-width: 768px) {
+      .container { padding: 14px; }
+      header { padding: 14px 16px; position: static; }
+      .calendar-wrapper { padding: 14px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+
+    @media print {
+      header, .nav-tabs, .filter-bar, .header-actions, .calendar-controls .btn { display: none !important; }
+      body { background: white; }
+      .container { padding: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo-area">
+      <h1><span class="icon-3d">📅</span> VTS Manpower &amp; Leave Planner</h1>
+      <p>Station Requirement: 1 Manager | 3 Supervisors | 6 Operators (3 Shifts/Day) • <span id="syncModeLabel">Local Mode</span></p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-white" id="roleBadgeBtn" onclick="openRoleModal()">👤 Role: Operator (Login)</button>
+      <button class="btn btn-white" onclick="openApplyLeaveModal()">➕ Apply Leave / Duty Change</button>
+      <button class="btn btn-outline" id="btnExportExcel" style="display:none;" onclick="exportToExcel(false)">📥 Export Excel (.xlsx)</button>
+      <a class="btn btn-outline" id="btnOpenSheet" style="display:none; text-decoration:none;" href="https://docs.google.com/spreadsheets/d/1ppfxepvY2hGpoZ6Gp3WD25PfUQXJ9t8eDRKKwfl_Bqs/edit" target="_blank">📊 Open Google Sheet</a>
+      <button class="btn btn-outline" onclick="window.print()">🖨️ Print / PDF</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="nav-tabs">
+      <button class="tab-btn active" onclick="switchTab('calendar-view', this)">🗓️ Calendar Color View</button>
+      <button class="tab-btn" onclick="switchTab('leave-view', this)">📋 Leave &amp; Duty Requests</button>
+      <button class="tab-btn" id="nav-analytics" style="display:none;" onclick="switchTab('analytics-view', this)">📊 Individual % &amp; Graphs</button>
+      <button class="tab-btn" id="nav-personnel" style="display:none;" onclick="switchTab('personnel-view', this)">👥 Personnel Directory</button>
+      <button class="tab-btn" onclick="switchTab('rules-view', this)">ℹ️ Shift &amp; Staffing Rules</button>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-title">Total Personnel</div>
+        <div class="kpi-value" id="kpi-total-personnel">10</div>
+        <div class="kpi-sub">1 Mgr | 3 Sup | 6 Op</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-title">Available Today</div>
+        <div class="kpi-value" id="kpi-available-today">10</div>
+        <div class="kpi-sub" id="kpi-available-sub">100% Operational</div>
+      </div>
+      <div class="kpi-card yellow">
+        <div class="kpi-title">Pending Approval</div>
+        <div class="kpi-value" id="kpi-pending-leave">0</div>
+        <div class="kpi-sub">Potential shortage alert</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-title">Approved Leaves</div>
+        <div class="kpi-value" id="kpi-approved-leave">0</div>
+        <div class="kpi-sub">Confirmed off-duty</div>
+      </div>
+    </div>
+
+    <!-- OPERATOR SHIFT & DUTY CARD (Visible in Operator View) -->
+    <div id="operator-shift-card" class="calendar-wrapper" style="display:none; padding:14px 18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <h3 style="font-size:1rem; color:#1e3a8a;">🕒 Operator Shift Schedule &amp; Duty Changes</h3>
+        <span style="font-size:0.78rem; color:#64748b;">Morning | Evening | Night</span>
+      </div>
+      <div id="operator-shift-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;"></div>
+    </div>
+
+    <!-- TAB 1: CALENDAR VIEW -->
+    <div id="calendar-view" class="tab-content">
+      <div class="calendar-wrapper">
+        <div class="calendar-controls">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-outline" onclick="prevMonth()">◀ Prev</button>
+            <span class="month-title" id="current-month-year">November 2026</span>
+            <button class="btn btn-outline" onclick="nextMonth()">Next ▶</button>
+            <button class="btn btn-outline" onclick="goToToday()">Today</button>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><span class="badge-dot bg-green"></span> <b>Fully Staffed</b> (3 Sup + 6 Op)</span>
+            <span class="legend-item"><span class="badge-dot bg-yellow"></span> <b>Potential Shortage</b> (Pending)</span>
+            <span class="legend-item"><span class="badge-dot bg-red"></span> <b>Confirmed Shortage</b> (Approved)</span>
+            <span class="legend-item"><span class="badge-dot bg-blue"></span> <b>Duty Change</b></span>
+          </div>
+        </div>
+
+        <div class="cal-scroll">
+          <div class="cal-grid">
+            <div class="cal-day-header">Sun</div>
+            <div class="cal-day-header">Mon</div>
+            <div class="cal-day-header">Tue</div>
+            <div class="cal-day-header">Wed</div>
+            <div class="cal-day-header">Thu</div>
+            <div class="cal-day-header">Fri</div>
+            <div class="cal-day-header">Sat</div>
+          </div>
+          <div class="cal-grid" id="calendar-days-container" style="margin-top:6px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: LEAVE & DUTY REQUESTS TABLE -->
+    <div id="leave-view" class="tab-content" style="display:none;">
+      <div class="filter-bar">
+        <input type="text" id="leave-search" class="form-control" style="max-width:230px;" placeholder="Search employee or reason..." onkeyup="renderLeaveTable()">
+        <select id="leave-filter-status" class="form-control" style="max-width:170px;" onchange="renderLeaveTable()">
+          <option value="ALL">All Statuses</option>
+          <option value="Applied">Applied (Pending)</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
+          <option value="Cancelled">Cancelled</option>
+        </select>
+        <select id="leave-filter-type" class="form-control" style="max-width:160px;" onchange="renderLeaveTable()">
+          <option value="ALL">All Types</option>
+          <option value="Leave">Leave</option>
+          <option value="Duty Change">Duty Change</option>
+        </select>
+        <button class="btn btn-primary" onclick="openApplyLeaveModal()">➕ Add Request</button>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Employee Name</th>
+              <th>Role</th>
+              <th>Type</th>
+              <th>Shift / Swap</th>
+              <th>From</th>
+              <th>To</th>
+              <th>Days</th>
+              <th>Reason</th>
+              <th>Email Sent</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="leave-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: INDIVIDUAL % & GRAPHS (3M / 1Y) -->
+    <div id="analytics-view" class="tab-content" style="display:none;">
+      <div class="filter-bar">
+        <select id="analytics-emp" class="form-control" style="max-width:240px;" onchange="renderAnalytics()">
+          <option value="ALL">All Personnel</option>
+        </select>
+        <select id="analytics-period" class="form-control" style="max-width:220px;" onchange="renderAnalytics()">
+          <option value="90">Last 3 Months</option>
+          <option value="365" selected>Last 1 Year</option>
+          <option value="ALL">All Time</option>
+        </select>
+        <button class="btn btn-success" onclick="exportToExcel(true)">📥 Download Filtered Excel (.xlsx)</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card red">
+          <div class="kpi-title">Approved Leave Days</div>
+          <div class="kpi-value" id="an-leave-days">0</div>
+          <div class="kpi-sub">Selected period</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Duty Changes</div>
+          <div class="kpi-value" id="an-duty-days">0</div>
+          <div class="kpi-sub">Shift swaps / relief</div>
+        </div>
+        <div class="kpi-card yellow">
+          <div class="kpi-title">Individual Leave %</div>
+          <div class="kpi-value" id="an-leave-pct">0%</div>
+          <div class="kpi-sub">Of period days</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-title">Availability %</div>
+          <div class="kpi-value" id="an-avail-pct">100%</div>
+          <div class="kpi-sub">Operational presence</div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="calendar-wrapper" style="margin-bottom:0;">
+          <h3 style="font-size:1rem; margin-bottom:12px;">📊 Daily Leave &amp; Duty Change Graph</h3>
+          <canvas id="dailyChart" height="200"></canvas>
+        </div>
+        <div class="calendar-wrapper" style="margin-bottom:0;">
+          <h3 style="font-size:1rem; margin-bottom:12px;">👤 Individual Breakdown Chart</h3>
+          <canvas id="individualChart" height="200"></canvas>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Designation</th>
+              <th>Approved Leave Days</th>
+              <th>Pending Leave Days</th>
+              <th>Duty Changes</th>
+              <th>Leave %</th>
+              <th>Availability %</th>
+            </tr>
+          </thead>
+          <tbody id="summary-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 4: PERSONNEL VIEW -->
+    <div id="personnel-view" class="tab-content" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+        <h3 style="font-size:1.05rem; color:#1e293b;">Station Personnel (1 Manager, 3 Supervisors, 6 Operators)</h3>
+        <button class="btn btn-primary" onclick="openAddPersonnelModal()">➕ Add New Staff</button>
+      </div>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Name</th><th>Designation</th><th>Mobile</th><th>Email</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="personnel-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 5: SHIFT & STAFFING RULES -->
+    <div id="rules-view" class="tab-content" style="display:none;">
+      <div class="calendar-wrapper">
+        <h3 style="font-size:1.15rem; color:#1e3a8a; margin-bottom:10px;">VTS Manpower Shift &amp; Staffing Rules</h3>
+        <p style="margin-bottom:14px; color:#475569;">VTS station maintains 24/7 continuous watch across 3 shifts:</p>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:16px;">
+          <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:14px;">
+            <h4 style="color:#1d4ed8; margin-bottom:6px;">🌅 Morning Shift</h4>
+            <p><strong>1 Supervisor</strong> | <strong>2 Operators</strong></p>
+          </div>
+          <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:14px;">
+            <h4 style="color:#1d4ed8; margin-bottom:6px;">🌆 Evening Shift</h4>
+            <p><strong>1 Supervisor</strong> | <strong>2 Operators</strong></p>
+          </div>
+          <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:14px;">
+            <h4 style="color:#1d4ed8; margin-bottom:6px;">🌙 Night Shift</h4>
+            <p><strong>1 Supervisor</strong> | <strong>2 Operators</strong></p>
+          </div>
+        </div>
+        <div style="background:#f8fafc; border-left:4px solid #f59e0b; padding:12px; border-radius:4px; margin-bottom:12px;">
+          <strong>Daily Minimum Manning Baseline:</strong> 3 Supervisors + 6 Operators
+        </div>
+        <div style="background:#fef2f2; border-left:4px solid #ef4444; padding:12px; border-radius:4px;">
+          <strong>Action Recommendations:</strong> If Supervisors &lt; 3 or Operators &lt; 6, arrange Relief Operator immediately; if unavailable, plan Overtime (OT).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ROLE LOGIN / SWITCHER -->
+  <div id="role-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width:420px;">
+      <div class="modal-header">
+        <h3>🔐 Role Login (Operator / Supervisor / Manager)</h3>
+        <button class="close-btn" onclick="closeModal('role-modal')">&times;</button>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Select Role</label>
+        <select id="role-select" class="form-control" onchange="togglePinBox()">
+          <option value="Operator">Operator (Apply Leave &amp; View Calendar)</option>
+          <option value="Supervisor">Supervisor (Approve Operators &amp; Duty Change)</option>
+          <option value="Manager">Manager (Full Admin &amp; Excel Reports)</option>
+        </select>
+      </div>
+      <div id="role-auth-group" style="display:none;">
+        <div class="form-group">
+          <label class="form-label">Login ID</label>
+          <input type="text" id="role-login-id" class="form-control" placeholder="e.g. manager or supervisor">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password <span id="pinHint" style="color:#64748b;font-weight:400;"></span></label>
+          <input type="password" id="role-pin-input" class="form-control" placeholder="Enter Password">
+        </div>
+      </div>
+      <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('role-modal')">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="applyRoleSwitch()">Login / Switch</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DATE DETAILS -->
+  <div id="day-detail-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-date-title">Date Manning Breakdown</h3>
+        <button class="close-btn" onclick="closeModal('day-detail-modal')">&times;</button>
+      </div>
+      <div id="modal-date-body"></div>
+      <div style="margin-top:16px; text-align:right;">
+        <button class="btn btn-outline" onclick="closeModal('day-detail-modal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: APPLY / RECORD LEAVE OR DUTY CHANGE -->
+  <div id="apply-leave-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Apply / Record Leave or Duty Change</h3>
+        <button class="close-btn" onclick="closeModal('apply-leave-modal')">&times;</button>
+      </div>
+      <form id="leave-form" onsubmit="handleLeaveSubmit(event)">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Employee Name *</label>
+            <select id="leave-employee-select" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Request Type *</label>
+            <select id="leave-type" class="form-control" required onchange="toggleShiftSwapBox()">
+              <option value="Leave">Leave</option>
+              <option value="Duty Change">Duty Change</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row" id="shift-swap-row" style="display:none;">
+          <div class="form-group">
+            <label class="form-label">From Shift</label>
+            <select id="leave-from-shift" class="form-control">
+              <option value="Morning">Morning Shift</option>
+              <option value="Evening">Evening Shift</option>
+              <option value="Night">Night Shift</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">To Shift</label>
+            <select id="leave-to-shift" class="form-control">
+              <option value="Morning">Morning Shift</option>
+              <option value="Evening">Evening Shift</option>
+              <option value="Night" selected>Night Shift</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">From Date *</label>
+            <input type="date" id="leave-from-date" class="form-control" required onchange="calculateDays()">
+          </div>
+          <div class="form-group">
+            <label class="form-label">To Date *</label>
+            <input type="date" id="leave-to-date" class="form-control" required onchange="calculateDays()">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Number of Days</label>
+            <input type="number" id="leave-days-count" class="form-control" readonly value="1">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Date Email Sent to Company</label>
+            <input type="date" id="leave-email-date" class="form-control">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Reason *</label>
+          <input type="text" id="leave-reason" class="form-control" placeholder="e.g. Annual leave, Medical, Shift swap with Karthik" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Status *</label>
+            <select id="leave-status" class="form-control">
+              <option value="Applied">Applied (Pending Approval)</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Remarks / Notes</label>
+            <input type="text" id="leave-remarks" class="form-control" placeholder="Optional notes">
+          </div>
+        </div>
+        <div style="margin-top:16px; display:flex; justify-content:flex-end; gap:10px;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('apply-leave-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD PERSONNEL -->
+  <div id="add-personnel-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Add Staff Personnel</h3>
+        <button class="close-btn" onclick="closeModal('add-personnel-modal')">&times;</button>
+      </div>
+      <form id="personnel-form" onsubmit="handlePersonnelSubmit(event)">
+        <div class="form-group">
+          <label class="form-label">Staff Full Name *</label>
+          <input type="text" id="staff-name" class="form-control" required placeholder="e.g. R. Karthik">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Designation *</label>
+            <select id="staff-designation" class="form-control" required>
+              <option value="Manager">Manager</option>
+              <option value="Supervisor">Supervisor</option>
+              <option value="Operator">Operator</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Status</label>
+            <select id="staff-status" class="form-control">
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Mobile Number</label>
+            <input type="text" id="staff-mobile" class="form-control" placeholder="+91 9876543210">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Email</label>
+            <input type="email" id="staff-email" class="form-control" placeholder="staff@vts.com">
+          </div>
+        </div>
+        <div style="margin-top:16px; display:flex; justify-content:flex-end; gap:10px;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('add-personnel-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add Personnel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const isGAS = typeof google !== 'undefined' && google.script && google.script.run;
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbx_KIfmDQZGCEMkF3EA1bce7jlUE7d3H_Z3d9WSnhdMnrE6RCu4XNLUKcEng4KSyuQTnQ/exec';
+    const USER_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1ppfxepvY2hGpoZ6Gp3WD25PfUQXJ9t8eDRKKwfl_Bqs/edit';
+    let excelExportUrl = 'https://docs.google.com/spreadsheets/d/1ppfxepvY2hGpoZ6Gp3WD25PfUQXJ9t8eDRKKwfl_Bqs/export?format=xlsx';
+    let sheetLive = !!isGAS;
+    let dailyChart = null;
+    let indChart = null;
+    let currentRole = 'Operator';
+
+    async function gasPost(action, payload) {
+      const res = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, payload })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }
+
+    const ROLE_CREDENTIALS = {
+      Supervisor: { id: 'supervisor', pass: 'sup123' },
+      Manager: { id: 'manager', pass: 'manager123' }
+    };
+
+    function openRoleModal() {
+      document.getElementById('role-select').value = currentRole;
+      document.getElementById('role-login-id').value = '';
+      document.getElementById('role-pin-input').value = '';
+      togglePinBox();
+      document.getElementById('role-modal').classList.add('active');
+    }
+
+    function togglePinBox() {
+      const r = document.getElementById('role-select').value;
+      const box = document.getElementById('role-auth-group');
+      const hint = document.getElementById('pinHint');
+      if (r === 'Operator') {
+        box.style.display = 'none';
+      } else {
+        box.style.display = 'block';
+        hint.textContent = r === 'Manager' ? '(Default: manager / manager123)' : '(Default: supervisor / sup123)';
+      }
+    }
+
+    function applyRoleSwitch() {
+      const r = document.getElementById('role-select').value;
+      if (r === 'Operator') {
+        currentRole = r;
+        closeModal('role-modal');
+        applyRolePermissions();
+        refreshAllViews();
+        return;
+      }
+      const uid = document.getElementById('role-login-id').value.trim().toLowerCase();
+      const pwd = document.getElementById('role-pin-input').value.trim();
+      if (isGAS) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (!res || !res.ok) {
+              return alert('Invalid Login ID or Password! Please check the Admin_Auth tab in your Google Sheet or use the default credentials shown.');
+            }
+            currentRole = r;
+            closeModal('role-modal');
+            applyRolePermissions();
+            refreshAllViews();
+          })
+          .withFailureHandler(err => {
+            alert('Login error: ' + (err && err.message ? err.message : err));
+          })
+          .verifyRoleLogin(r, uid, pwd);
+      } else if (sheetLive) {
+        gasPost('verifyRoleLogin', { role: r, loginId: uid, password: pwd })
+          .then(res => {
+            if (!res || !res.ok) {
+              return alert('Invalid Login ID or Password! Please check the Admin_Auth tab in your Google Sheet or use the default credentials shown.');
+            }
+            currentRole = r;
+            closeModal('role-modal');
+            applyRolePermissions();
+            refreshAllViews();
+          })
+          .catch(err => alert('Login error: ' + (err && err.message ? err.message : err)));
+      } else {
+        const cred = ROLE_CREDENTIALS[r];
+        if (uid !== cred.id || pwd !== cred.pass) {
+          alert('Invalid Login ID or Password!');
+          return;
+        }
+        currentRole = r;
+        closeModal('role-modal');
+        applyRolePermissions();
+        refreshAllViews();
+      }
+    }
+
+    function applyRolePermissions() {
+      document.getElementById('roleBadgeBtn').textContent = `👤 Role: ${currentRole}`;
+      document.getElementById('nav-analytics').style.display = (currentRole === 'Manager' || currentRole === 'Supervisor') ? 'inline-block' : 'none';
+      document.getElementById('nav-personnel').style.display = currentRole === 'Manager' ? 'inline-block' : 'none';
+      document.getElementById('btnExportExcel').style.display = (currentRole === 'Manager' || currentRole === 'Supervisor') ? 'inline-flex' : 'none';
+      document.getElementById('btnOpenSheet').style.display = (currentRole === 'Manager' || currentRole === 'Supervisor') ? 'inline-flex' : 'none';
+      document.getElementById('operator-shift-card').style.display = currentRole === 'Operator' ? 'block' : 'none';
+      document.querySelector('.kpi-grid').style.display = currentRole === 'Operator' ? 'none' : 'grid';
+      if (currentRole === 'Operator') {
+        renderOperatorShifts();
+        const calBtn = document.querySelector('.tab-btn');
+        switchTab('calendar-view', calBtn);
+      }
+    }
+
+    function renderOperatorShifts() {
+      const grid = document.getElementById('operator-shift-grid');
+      const shifts = [
+        { name: 'Morning', icon: '🌅', bg: '#eff6ff', border: '#bfdbfe', fg: '#1d4ed8' },
+        { name: 'Evening', icon: '🌆', bg: '#fefce8', border: '#fde68a', fg: '#b45309' },
+        { name: 'Night', icon: '🌙', bg: '#f5f3ff', border: '#ddd6fe', fg: '#5b21b6' }
+      ];
+      grid.innerHTML = shifts.map(s => {
+        const ops = personnel.filter(p => p.status === 'Active' && p.designation === 'Operator' && (p.shift || 'Morning') === s.name);
+        const swaps = leaves.filter(l => l.type === 'Duty Change' && (l.shiftChange || '').includes(s.name));
+        return `<div style="background:${s.bg}; border:1px solid ${s.border}; border-radius:8px; padding:10px;">
+          <div style="font-weight:700; color:${s.fg}; margin-bottom:6px;">${s.icon} ${s.name} Shift</div>
+          <div style="font-size:0.82rem; color:#334155;">${ops.map(o => `• ${o.name}`).join('<br>') || 'No operators'}</div>
+          ${swaps.length ? `<div style="margin-top:6px; font-size:0.75rem; color:#1e40af; font-weight:600;">Duty Swap: ${swaps.map(sw => `${sw.employeeName} (${sw.shiftChange})`).join(', ')}</div>` : ''}
+        </div>`;
+      }).join('');
+    }
+
+    function toggleShiftSwapBox() {
+      const t = document.getElementById('leave-type').value;
+      document.getElementById('shift-swap-row').style.display = t === 'Duty Change' ? 'grid' : 'none';
+    }
+
+    function canApprove(leaveRec) {
+      if (currentRole === 'Manager') return true;
+      if (currentRole === 'Supervisor' && leaveRec.designation === 'Operator') return true;
+      return false;
+    }
+
+    const DEFAULT_PERSONNEL = [
+      { id: 1, name: "S. Venkatesh", designation: "Manager", shift: "General", mobile: "9840112233", email: "mgr.venkatesh@vts.com", status: "Active" },
+      { id: 2, name: "P. Muthukumar", designation: "Supervisor", shift: "Morning", mobile: "9840223344", email: "sup.muthu@vts.com", status: "Active" },
+      { id: 3, name: "K. Rajesh", designation: "Supervisor", shift: "Evening", mobile: "9840334455", email: "sup.rajesh@vts.com", status: "Active" },
+      { id: 4, name: "A. Selvam", designation: "Supervisor", shift: "Night", mobile: "9840445566", email: "sup.selvam@vts.com", status: "Active" },
+      { id: 5, name: "M. Dinesh", designation: "Operator", shift: "Morning", mobile: "9840556677", email: "op.dinesh@vts.com", status: "Active" },
+      { id: 6, name: "V. Praveen", designation: "Operator", shift: "Morning", mobile: "9840667788", email: "op.praveen@vts.com", status: "Active" },
+      { id: 7, name: "T. Anand", designation: "Operator", shift: "Evening", mobile: "9840778899", email: "op.anand@vts.com", status: "Active" },
+      { id: 8, name: "G. Saravanan", designation: "Operator", shift: "Evening", mobile: "9840889900", email: "op.saravanan@vts.com", status: "Active" },
+      { id: 9, name: "S. Vijay", designation: "Operator", shift: "Night", mobile: "9840990011", email: "op.vijay@vts.com", status: "Active" },
+      { id: 10, name: "R. Manikandan", designation: "Operator", shift: "Night", mobile: "9840101112", email: "op.mani@vts.com", status: "Active" }
+    ];
+
+    function generateOneYearDummyLeaves() {
+      const reasons = ['Annual Leave', 'Medical Checkup', 'Family Function', 'Personal Work', 'Shift Swap', 'Emergency'];
+      const records = [];
+      const baseDate = new Date(2026, 10, 28);
+      for (let m = 0; m < 12; m++) {
+        for (let k = 0; k < 3; k++) {
+          const staff = DEFAULT_PERSONNEL[(m * 3 + k) % DEFAULT_PERSONNEL.length];
+          if (staff.designation === 'Manager') continue;
+          const d = new Date(baseDate.getFullYear(), baseDate.getMonth() - m, 4 + k * 9);
+          const fStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const days = (k === 1 && m % 2 === 0) ? 2 : 1;
+          const dEnd = new Date(d); dEnd.setDate(d.getDate() + days - 1);
+          const tStr = `${dEnd.getFullYear()}-${String(dEnd.getMonth() + 1).padStart(2, '0')}-${String(dEnd.getDate()).padStart(2, '0')}`;
+          const isDuty = (k === 2);
+          const shifts = ['Morning', 'Evening', 'Night'];
+          const toShift = shifts[(shifts.indexOf(staff.shift) + 1) % 3];
+          records.push({
+            id: 1000 + m * 10 + k,
+            employeeId: staff.id,
+            employeeName: staff.name,
+            designation: staff.designation,
+            type: isDuty ? 'Duty Change' : 'Leave',
+            shiftChange: isDuty ? `${staff.shift} → ${toShift}` : staff.shift,
+            fromDate: fStr,
+            toDate: tStr,
+            days,
+            reason: isDuty ? `Mutual swap (${staff.shift} to ${toShift})` : reasons[(m + k) % reasons.length],
+            emailDate: fStr,
+            status: m === 0 && k === 0 ? 'Applied' : 'Approved',
+            remarks: isDuty ? 'Shift covered' : 'Logged in 1-year schedule'
+          });
+        }
+      }
+      return records;
+    }
+
+    const DEFAULT_LEAVES = generateOneYearDummyLeaves();
+
+    let personnel = JSON.parse(localStorage.getItem('vts_personnel_v2')) || DEFAULT_PERSONNEL;
+    let leaves = JSON.parse(localStorage.getItem('vts_leaves_v2')) || DEFAULT_LEAVES;
+    let currentDate = new Date();
+
+    function saveData() {
+      localStorage.setItem('vts_personnel_v2', JSON.stringify(personnel));
+      localStorage.setItem('vts_leaves_v2', JSON.stringify(leaves));
+    }
+
+    function bootApp() {
+      document.getElementById('syncModeLabel').textContent = isGAS ? 'Google Sheets Live' : 'Connecting to Google Sheets...';
+      applyRolePermissions();
+      if (isGAS) {
+        google.script.run.withSuccessHandler(res => {
+          personnel = res.personnel.length ? res.personnel : DEFAULT_PERSONNEL;
+          leaves = res.leaves;
+          excelExportUrl = res.excelExportUrl;
+          refreshAllViews();
+        }).getVtsData();
+      } else {
+        refreshAllViews();
+        fetch(GAS_API_URL + '?api=getVtsData')
+          .then(r => r.json())
+          .then(res => {
+            if (res && Array.isArray(res.personnel)) {
+              sheetLive = true;
+              personnel = res.personnel.length ? res.personnel : DEFAULT_PERSONNEL;
+              leaves = Array.isArray(res.leaves) ? res.leaves : [];
+              if (res.excelExportUrl) excelExportUrl = res.excelExportUrl;
+              document.getElementById('syncModeLabel').textContent = 'Google Sheets Live (Vercel)';
+              refreshAllViews();
+            } else {
+              document.getElementById('syncModeLabel').textContent = 'Local Mode';
+            }
+          })
+          .catch(() => {
+            document.getElementById('syncModeLabel').textContent = 'Local Mode';
+          });
+      }
+    }
+
+    function refreshAllViews() {
+      populateEmployeeFilter();
+      renderCalendar();
+      renderLeaveTable();
+      renderPersonnelTable();
+      renderAnalytics();
+      updateDashboardKPIs();
+    }
+
+    function switchTab(tabId, btn) {
+      document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById(tabId).style.display = 'block';
+      btn.classList.add('active');
+      if (tabId === 'analytics-view') renderAnalytics();
+    }
+
+    function formatDate(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function parseDate(str) {
+      const p = str.split('-');
+      return new Date(p[0], p[1] - 1, p[2]);
+    }
+
+    function isDateBetween(targetStr, startStr, endStr) {
+      return targetStr >= startStr && targetStr <= endStr;
+    }
+
+    function updateDashboardKPIs() {
+      const totalPersonnel = personnel.filter(p => p.status === 'Active').length;
+      document.getElementById('kpi-total-personnel').innerText = totalPersonnel;
+      document.getElementById('kpi-pending-leave').innerText = leaves.filter(l => l.status === 'Applied').length;
+      document.getElementById('kpi-approved-leave').innerText = leaves.filter(l => l.status === 'Approved' && (l.type || 'Leave') === 'Leave').length;
+
+      const todayStr = formatDate(new Date());
+      const dayAnalysis = analyzeDayStaffing(todayStr);
+      const mgr = personnel.find(p => p.designation === 'Manager' && p.status === 'Active') ? 1 : 0;
+      document.getElementById('kpi-available-today').innerText = dayAnalysis.availableSupervisors + dayAnalysis.availableOperators + mgr;
+
+      const sub = document.getElementById('kpi-available-sub');
+      if (dayAnalysis.status === 'Confirmed Shortage') {
+        sub.innerText = "⚠️ Confirmed Shortage Today!";
+        sub.style.color = "#dc2626";
+      } else if (dayAnalysis.status === 'Potential Shortage') {
+        sub.innerText = "⏳ Potential Shortage Today";
+        sub.style.color = "#b45309";
+      } else {
+        sub.innerText = "✅ Fully Staffed Today";
+        sub.style.color = "#15803d";
+      }
+    }
+
+    function analyzeDayStaffing(dateStr) {
+      const activeSups = personnel.filter(p => p.status === 'Active' && p.designation === 'Supervisor');
+      const activeOps = personnel.filter(p => p.status === 'Active' && p.designation === 'Operator');
+
+      const activeRequests = leaves.filter(l => (l.status === 'Applied' || l.status === 'Approved') && isDateBetween(dateStr, l.fromDate, l.toDate));
+      const onlyLeaves = activeRequests.filter(l => (l.type || 'Leave') === 'Leave');
+
+      const appLeaves = onlyLeaves.filter(l => l.status === 'Approved');
+      const penLeaves = onlyLeaves.filter(l => l.status === 'Applied');
+
+      const availSupApp = activeSups.length - appLeaves.filter(l => l.designation === 'Supervisor').length;
+      const availOpApp = activeOps.length - appLeaves.filter(l => l.designation === 'Operator').length;
+      const availSupTot = availSupApp - penLeaves.filter(l => l.designation === 'Supervisor').length;
+      const availOpTot = availOpApp - penLeaves.filter(l => l.designation === 'Operator').length;
+
+      let status = "Fully Staffed";
+      let recommendation = "All shifts covered normally.";
+
+      if (availSupApp < 3 || availOpApp < 6) {
+        status = "Confirmed Shortage";
+        const s = Math.max(0, 3 - availSupApp);
+        const o = Math.max(0, 6 - availOpApp);
+        recommendation = `Confirmed Shortage (${s > 0 ? s + ' Sup ' : ''}${o > 0 ? o + ' Op' : ''}). Arrange Relief Operator. If unavailable, plan Overtime.`;
+      } else if (availSupTot < 3 || availOpTot < 6) {
+        status = "Potential Shortage";
+        recommendation = "Potential Shortage if pending leaves are approved. Prepare Relief Operator standby.";
+      }
+
+      return {
+        dateStr, status, recommendation,
+        totalSupervisors: activeSups.length,
+        totalOperators: activeOps.length,
+        availableSupervisors: availSupApp,
+        availableOperators: availOpApp,
+        allLeaves: activeRequests
+      };
+    }
+
+    function renderCalendar() {
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+      const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+      document.getElementById('current-month-year').innerText = `${monthNames[month]} ${year}`;
+
+      const container = document.getElementById('calendar-days-container');
+      container.innerHTML = '';
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const prevMonthDays = new Date(year, month, 0).getDate();
+
+      for (let i = firstDay - 1; i >= 0; i--) {
+        const cell = document.createElement('div');
+        cell.className = 'cal-cell other-month';
+        cell.innerHTML = `<span class="cal-date-num">${prevMonthDays - i}</span>`;
+        container.appendChild(cell);
+      }
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const cell = document.createElement('div');
+        cell.className = 'cal-cell';
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const analysis = analyzeDayStaffing(dateStr);
+
+        let pillClass = "status-full", pillText = "✅ Fully Staffed";
+        if (analysis.status === "Confirmed Shortage") { pillClass = "status-shortage"; pillText = "🔴 Confirmed Shortage"; }
+        else if (analysis.status === "Potential Shortage") { pillClass = "status-potential"; pillText = "⚠️ Potential Shortage"; }
+
+        let namesHtml = analysis.allLeaves.slice(0, 2).map(l => {
+          const isDuty = l.type === 'Duty Change';
+          const color = isDuty ? '#1e40af' : (l.status === 'Approved' ? '#b91c1c' : '#b45309');
+          return `<div style="font-size:0.68rem; color:${color}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">• ${l.employeeName} (${isDuty ? 'Duty' : l.designation[0]})</div>`;
+        }).join('');
+        if (analysis.allLeaves.length > 2) namesHtml += `<div style="font-size:0.65rem;color:#64748b;">+${analysis.allLeaves.length - 2} more</div>`;
+
+        cell.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="cal-date-num">${d}</span>
+            <span style="font-size:0.68rem; color:#64748b;">${analysis.availableSupervisors}/${analysis.totalSupervisors}S ${analysis.availableOperators}/${analysis.totalOperators}O</span>
+          </div>
+          <div class="cal-status-pill ${pillClass}">${pillText}</div>
+          <div class="cal-leave-names">${namesHtml}</div>
+        `;
+        cell.onclick = () => openDayDetailModal(dateStr, analysis);
+        container.appendChild(cell);
+      }
+    }
+
+    function prevMonth() { currentDate.setMonth(currentDate.getMonth() - 1); renderCalendar(); }
+    function nextMonth() { currentDate.setMonth(currentDate.getMonth() + 1); renderCalendar(); }
+    function goToToday() { currentDate = new Date(); renderCalendar(); }
+
+    function openDayDetailModal(dateStr, analysis) {
+      document.getElementById('modal-date-title').innerText = `📅 Date Manning Analysis: ${dateStr}`;
+      const badgeClass = analysis.status === "Confirmed Shortage" ? "badge-approved" : (analysis.status === "Potential Shortage" ? "badge-applied" : "badge-present");
+      let html = `
+        <div style="background:#f8fafc; border-radius:8px; padding:12px; margin-bottom:14px;">
+          <div style="font-weight:700; margin-bottom:8px;">Status: <span class="badge ${badgeClass}">${analysis.status}</span></div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.88rem;">
+            <div><strong>Supervisors Available:</strong> ${analysis.availableSupervisors} / 3</div>
+            <div><strong>Operators Available:</strong> ${analysis.availableOperators} / 6</div>
+          </div>
+          <div style="margin-top:10px; padding:8px 10px; background:${analysis.status === 'Confirmed Shortage' ? '#fee2e2' : '#f0fdf4'}; border-radius:6px; font-size:0.82rem; color:${analysis.status === 'Confirmed Shortage' ? '#991b1b' : '#166534'};">
+            <strong>Recommendation:</strong> ${analysis.recommendation}
+          </div>
+        </div>
+        <h4 style="margin-bottom:8px; font-size:0.92rem;">Leaves &amp; Duty Changes (${analysis.allLeaves.length}):</h4>
+      `;
+      if (!analysis.allLeaves.length) {
+        html += `<p style="font-size:0.84rem; color:#64748b;">No leaves or duty changes on this day.</p>`;
+      } else {
+        html += `<div class="table-container" style="margin-bottom:0;"><table><thead><tr><th>Employee</th><th>Type</th><th>Status</th><th>Reason</th><th>Action</th></tr></thead><tbody>`;
+        analysis.allLeaves.forEach(l => {
+          html += `<tr>
+            <td><strong>${l.employeeName}</strong></td>
+            <td><span class="badge ${l.type === 'Duty Change' ? 'badge-duty' : 'badge-approved'}">${l.type || 'Leave'}</span></td>
+            <td><span class="badge ${l.status === 'Approved' ? 'badge-approved' : 'badge-applied'}">${l.status}</span></td>
+            <td>${l.reason}</td>
+            <td>${l.status === 'Applied' && canApprove(l) ? `<button class="btn btn-success" style="padding:4px 8px;font-size:0.75rem;" onclick="changeLeaveStatus(${l.id}, 'Approved')">Approve</button>` : '-'}</td>
+          </tr>`;
+        });
+        html += `</tbody></table></div>`;
+      }
+      document.getElementById('modal-date-body').innerHTML = html;
+      document.getElementById('day-detail-modal').classList.add('active');
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+    function renderLeaveTable() {
+      const tbody = document.getElementById('leave-table-body');
+      const search = document.getElementById('leave-search').value.toLowerCase();
+      const statusFilter = document.getElementById('leave-filter-status').value;
+      const typeFilter = document.getElementById('leave-filter-type').value;
+
+      const filtered = leaves.filter(l => {
+        const matchSearch = l.employeeName.toLowerCase().includes(search) || l.reason.toLowerCase().includes(search);
+        const matchStatus = statusFilter === 'ALL' || l.status === statusFilter;
+        const matchType = typeFilter === 'ALL' || (l.type || 'Leave') === typeFilter;
+        return matchSearch && matchStatus && matchType;
+      });
+
+      tbody.innerHTML = filtered.map(l => {
+        let bCls = 'badge-applied';
+        if (l.status === 'Approved') bCls = 'badge-approved';
+        if (l.status === 'Rejected') bCls = 'badge-rejected';
+        if (l.status === 'Cancelled') bCls = 'badge-cancelled';
+        const typeCls = (l.type || 'Leave') === 'Duty Change' ? 'badge-duty' : 'badge-approved';
+        return `<tr>
+          <td>#${l.id}</td>
+          <td><strong>${l.employeeName}</strong></td>
+          <td>${l.designation}</td>
+          <td><span class="badge ${typeCls}">${l.type || 'Leave'}</span></td>
+          <td><span style="font-size:0.78rem; font-weight:600; color:#1e40af;">${l.shiftChange || '-'}</span></td>
+          <td>${l.fromDate}</td>
+          <td>${l.toDate}</td>
+          <td>${l.days}d</td>
+          <td>${l.reason}</td>
+          <td>${l.emailDate || '-'}</td>
+          <td><span class="badge ${bCls}">${l.status}</span></td>
+          <td>
+            <div style="display:flex; gap:4px;">
+              ${l.status === 'Applied' && canApprove(l) ? `
+                <button class="btn btn-success" style="padding:4px 8px;font-size:0.74rem;" onclick="changeLeaveStatus(${l.id}, 'Approved')">Approve</button>
+                <button class="btn btn-danger" style="padding:4px 8px;font-size:0.74rem;" onclick="changeLeaveStatus(${l.id}, 'Rejected')">Reject</button>
+              ` : (canApprove(l) ? `<button class="btn btn-outline" style="padding:4px 8px;font-size:0.74rem;" onclick="changeLeaveStatus(${l.id}, 'Cancelled')">Cancel</button>` : '<span style="color:#94a3b8;font-size:0.75rem;">View Only</span>')}
+            </div>
+          </td>
+        </tr>`;
+      }).join('') || `<tr><td colspan="11" style="text-align:center;color:#94a3b8;padding:18px;">No records found.</td></tr>`;
+    }
+
+    function changeLeaveStatus(id, newStatus) {
+      const item = leaves.find(l => l.id === id);
+      if (!item) return;
+      item.status = newStatus;
+      saveData();
+      if (isGAS) google.script.run.updateLeaveStatus(id, newStatus);
+      else if (sheetLive) gasPost('updateLeaveStatus', { id, newStatus }).catch(console.error);
+      refreshAllViews();
+      closeModal('day-detail-modal');
+    }
+
+    function openApplyLeaveModal() {
+      document.getElementById('leave-form').reset();
+      toggleShiftSwapBox();
+      const select = document.getElementById('leave-employee-select');
+      select.innerHTML = '<option value="">-- Choose Employee --</option>' +
+        personnel.filter(p => p.status === 'Active').map(p => `<option value="${p.id}">${p.name} (${p.designation})</option>`).join('');
+      const t = formatDate(new Date());
+      document.getElementById('leave-from-date').value = t;
+      document.getElementById('leave-to-date').value = t;
+      document.getElementById('leave-email-date').value = t;
+      calculateDays();
+      document.getElementById('apply-leave-modal').classList.add('active');
+    }
+
+    function calculateDays() {
+      const from = document.getElementById('leave-from-date').value;
+      const to = document.getElementById('leave-to-date').value;
+      if (from && to) {
+        const diff = Math.ceil((parseDate(to) - parseDate(from)) / (1000 * 60 * 60 * 24)) + 1;
+        document.getElementById('leave-days-count').value = diff > 0 ? diff : 1;
+      }
+    }
+
+    function handleLeaveSubmit(e) {
+      e.preventDefault();
+      const empId = parseInt(document.getElementById('leave-employee-select').value);
+      const emp = personnel.find(p => p.id === empId);
+      if (!emp) return;
+
+      const reqType = document.getElementById('leave-type').value;
+      const shiftChange = reqType === 'Duty Change'
+        ? `${document.getElementById('leave-from-shift').value} → ${document.getElementById('leave-to-shift').value}`
+        : (emp.shift || 'Morning');
+
+      const rec = {
+        id: Date.now(),
+        employeeId: emp.id,
+        employeeName: emp.name,
+        designation: emp.designation,
+        type: reqType,
+        shiftChange,
+        fromDate: document.getElementById('leave-from-date').value,
+        toDate: document.getElementById('leave-to-date').value,
+        days: parseInt(document.getElementById('leave-days-count').value),
+        emailDate: document.getElementById('leave-email-date').value,
+        reason: document.getElementById('leave-reason').value,
+        status: document.getElementById('leave-status').value,
+        remarks: document.getElementById('leave-remarks').value
+      };
+
+      leaves.unshift(rec);
+      saveData();
+      if (isGAS) google.script.run.saveLeaveRecord(rec);
+      else if (sheetLive) gasPost('saveLeaveRecord', { record: rec }).catch(console.error);
+      closeModal('apply-leave-modal');
+      refreshAllViews();
+      alert(`Saved ${rec.type} record for ${emp.name}!`);
+    }
+
+    function populateEmployeeFilter() {
+      const sel = document.getElementById('analytics-emp');
+      const prev = sel.value;
+      sel.innerHTML = '<option value="ALL">All Personnel</option>' +
+        personnel.map(p => `<option value="${p.name}">${p.name} (${p.designation})</option>`).join('');
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
+
+    function getFilteredLeavesForAnalytics() {
+      const emp = document.getElementById('analytics-emp').value;
+      const period = document.getElementById('analytics-period').value;
+      const now = new Date();
+      return leaves.filter(l => {
+        if (emp !== 'ALL' && l.employeeName !== emp) return false;
+        if (period !== 'ALL') {
+          const diffDays = (now - parseDate(l.fromDate)) / (1000 * 60 * 60 * 24);
+          if (diffDays > Number(period) || diffDays < -365) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderAnalytics() {
+      const periodVal = document.getElementById('analytics-period').value;
+      const baseDays = periodVal === '90' ? 90 : 365;
+      const filtered = getFilteredLeavesForAnalytics();
+
+      const approvedLeaveDays = filtered.filter(l => (l.type || 'Leave') === 'Leave' && l.status === 'Approved').reduce((s, l) => s + Number(l.days || 1), 0);
+      const dutyDays = filtered.filter(l => l.type === 'Duty Change' && l.status !== 'Rejected' && l.status !== 'Cancelled').reduce((s, l) => s + Number(l.days || 1), 0);
+
+      const empSel = document.getElementById('analytics-emp').value;
+      const empCount = empSel === 'ALL' ? personnel.filter(p => p.status === 'Active').length : 1;
+      const totalCapacity = baseDays * Math.max(1, empCount);
+      const leavePct = ((approvedLeaveDays / totalCapacity) * 100).toFixed(1);
+      const availPct = Math.max(0, 100 - Number(leavePct)).toFixed(1);
+
+      document.getElementById('an-leave-days').innerText = approvedLeaveDays;
+      document.getElementById('an-duty-days').innerText = dutyDays;
+      document.getElementById('an-leave-pct').innerText = leavePct + '%';
+      document.getElementById('an-avail-pct').innerText = availPct + '%';
+
+      // Daily Bar Chart (span full date range fromDate..toDate)
+      const byDate = {};
+      filtered.forEach(l => {
+        if (l.status === 'Rejected' || l.status === 'Cancelled') return;
+        const start = parseDate(l.fromDate);
+        const end = parseDate(l.toDate || l.fromDate);
+        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+          const ds = formatDate(d);
+          if (!byDate[ds]) byDate[ds] = { approved: 0, applied: 0, duty: 0 };
+          if (l.type === 'Duty Change') byDate[ds].duty++;
+          else if (l.status === 'Approved') byDate[ds].approved++;
+          else if (l.status === 'Applied') byDate[ds].applied++;
+        }
+      });
+      const dates = Object.keys(byDate).sort();
+      const dCtx = document.getElementById('dailyChart').getContext('2d');
+      if (dailyChart) dailyChart.destroy();
+      dailyChart = new Chart(dCtx, {
+        type: 'bar',
+        data: {
+          labels: dates.length ? dates : ['No Data'],
+          datasets: [
+            { label: 'Approved Leave', data: dates.map(d => byDate[d].approved), backgroundColor: '#dc2626' },
+            { label: 'Pending Leave', data: dates.map(d => byDate[d].applied), backgroundColor: '#f59e0b' },
+            { label: 'Duty Change', data: dates.map(d => byDate[d].duty), backgroundColor: '#2563eb' }
+          ]
+        },
+        options: { responsive: true, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+
+      // Individual Doughnut Chart
+      const iCtx = document.getElementById('individualChart').getContext('2d');
+      if (indChart) indChart.destroy();
+      indChart = new Chart(iCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Available Days', 'Approved Leave Days', 'Duty Changes'],
+          datasets: [{
+            data: [Math.max(0, totalCapacity - approvedLeaveDays), approvedLeaveDays, dutyDays],
+            backgroundColor: ['#16a34a', '#dc2626', '#2563eb']
+          }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      // Summary Table
+      const tbody = document.getElementById('summary-table-body');
+      const targetList = empSel === 'ALL' ? personnel : personnel.filter(p => p.name === empSel);
+      tbody.innerHTML = targetList.map(p => {
+        const pLeaves = filtered.filter(l => l.employeeName === p.name);
+        const appD = pLeaves.filter(l => (l.type || 'Leave') === 'Leave' && l.status === 'Approved').reduce((s, l) => s + Number(l.days || 1), 0);
+        const penD = pLeaves.filter(l => (l.type || 'Leave') === 'Leave' && l.status === 'Applied').reduce((s, l) => s + Number(l.days || 1), 0);
+        const dutD = pLeaves.filter(l => l.type === 'Duty Change' && l.status !== 'Rejected').reduce((s, l) => s + Number(l.days || 1), 0);
+        const lPct = ((appD / baseDays) * 100).toFixed(1);
+        const aPct = Math.max(0, 100 - Number(lPct)).toFixed(1);
+        return `<tr>
+          <td><strong>${p.name}</strong></td>
+          <td>${p.designation}</td>
+          <td style="color:#dc2626;font-weight:700">${appD}</td>
+          <td style="color:#b45309;font-weight:700">${penD}</td>
+          <td style="color:#1e40af;font-weight:700">${dutD}</td>
+          <td><span class="badge badge-approved">${lPct}%</span></td>
+          <td><span class="badge badge-present">${aPct}%</span></td>
+        </tr>`;
+      }).join('');
+    }
+
+    function renderPersonnelTable() {
+      const tbody = document.getElementById('personnel-table-body');
+      tbody.innerHTML = personnel.map((p, i) => `<tr>
+        <td>${i + 1}</td>
+        <td><strong>${p.name}</strong></td>
+        <td>${p.designation}</td>
+        <td>${p.mobile || '-'}</td>
+        <td>${p.email || '-'}</td>
+        <td><span class="badge ${p.status === 'Active' ? 'badge-present' : 'badge-rejected'}">${p.status}</span></td>
+        <td><button class="btn btn-outline" style="padding:4px 8px;font-size:0.75rem;" onclick="togglePersonnelStatus(${p.id})">${p.status === 'Active' ? 'Deactivate' : 'Activate'}</button></td>
+      </tr>`).join('');
+    }
+
+    function togglePersonnelStatus(id) {
+      const p = personnel.find(x => x.id === id);
+      if (!p) return;
+      p.status = p.status === 'Active' ? 'Inactive' : 'Active';
+      saveData();
+      if (isGAS) google.script.run.togglePersonnelStatusSheet(id, p.status);
+      else if (sheetLive) gasPost('togglePersonnelStatusSheet', { id, newStatus: p.status }).catch(console.error);
+      refreshAllViews();
+    }
+
+    function openAddPersonnelModal() { document.getElementById('add-personnel-modal').classList.add('active'); }
+
+    function handlePersonnelSubmit(e) {
+      e.preventDefault();
+      const newStaff = {
+        id: Date.now(),
+        name: document.getElementById('staff-name').value,
+        designation: document.getElementById('staff-designation').value,
+        status: document.getElementById('staff-status').value,
+        mobile: document.getElementById('staff-mobile').value,
+        email: document.getElementById('staff-email').value
+      };
+      personnel.push(newStaff);
+      saveData();
+      if (isGAS) google.script.run.savePersonnel(newStaff);
+      else if (sheetLive) gasPost('savePersonnel', { staff: newStaff }).catch(console.error);
+      closeModal('add-personnel-modal');
+      refreshAllViews();
+    }
+
+    /**
+     * Color-coded Excel (.xlsx) Export with Summary % sheet.
+     */
+    async function exportToExcel(filteredOnly) {
+      if (isGAS && !filteredOnly && excelExportUrl) {
+        window.open(excelExportUrl, '_blank');
+        return;
+      }
+
+      const wb = new ExcelJS.Workbook();
+      const reqSheet = wb.addWorksheet('Leave_Duty_Requests');
+      reqSheet.addRow(['ID', 'Employee Name', 'Designation', 'Type', 'From Date', 'To Date', 'Days', 'Reason', 'Email Sent', 'Status', 'Remarks']);
+      reqSheet.getRow(1).eachCell(c => {
+        c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+      });
+
+      const rows = filteredOnly ? getFilteredLeavesForAnalytics() : leaves;
+      const colorMap = {
+        'Approved': { bg: 'FFFEE2E2', fg: 'FFB91C1C' },
+        'Applied': { bg: 'FFFEF3C7', fg: 'FF92400E' },
+        'Duty Change': { bg: 'FFDBEAFE', fg: 'FF1E40AF' },
+        'Leave': { bg: 'FFFEE2E2', fg: 'FFB91C1C' },
+        'Rejected': { bg: 'FFF1F5F9', fg: 'FF64748B' },
+        'Cancelled': { bg: 'FFF1F5F9', fg: 'FF94A3B8' }
+      };
+
+      rows.forEach(l => {
+        const r = reqSheet.addRow([l.id, l.employeeName, l.designation, l.type || 'Leave', l.fromDate, l.toDate, l.days, l.reason, l.emailDate || '-', l.status, l.remarks || '']);
+        const typeStyle = colorMap[l.type || 'Leave'];
+        if (typeStyle) {
+          r.getCell(4).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: typeStyle.bg } };
+          r.getCell(4).font = { bold: true, color: { argb: typeStyle.fg } };
+        }
+        const stStyle = colorMap[l.status];
+        if (stStyle) {
+          r.getCell(10).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: stStyle.bg } };
+          r.getCell(10).font = { bold: true, color: { argb: stStyle.fg } };
+        }
+      });
+      reqSheet.columns.forEach(c => c.width = 16);
+
+      // Summary % Sheet
+      const sumSheet = wb.addWorksheet('Summary_Percentage');
+      sumSheet.addRow(['Employee Name', 'Designation', 'Approved Leave Days', 'Duty Changes', 'Leave %', 'Availability %']);
+      sumSheet.getRow(1).eachCell(c => {
+        c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+      });
+      const baseDays = document.getElementById('analytics-period').value === '90' ? 90 : 365;
+      personnel.forEach(p => {
+        const pL = rows.filter(l => l.employeeName === p.name);
+        const appD = pL.filter(l => (l.type || 'Leave') === 'Leave' && l.status === 'Approved').reduce((s, l) => s + Number(l.days || 1), 0);
+        const dutD = pL.filter(l => l.type === 'Duty Change' && l.status !== 'Rejected').reduce((s, l) => s + Number(l.days || 1), 0);
+        const lPct = ((appD / baseDays) * 100).toFixed(1);
+        const aPct = Math.max(0, 100 - Number(lPct)).toFixed(1);
+        sumSheet.addRow([p.name, p.designation, appD, dutD, lPct + '%', aPct + '%']);
+      });
+      sumSheet.columns.forEach(c => c.width = 20);
+
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `VTS_Leave_Report_${formatDate(new Date())}.xlsx`;
+      a.click();
+    }
+
+    window.onload = bootApp;
+  </script>
+</body>
+</html>
